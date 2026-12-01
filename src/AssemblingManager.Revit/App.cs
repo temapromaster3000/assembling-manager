@@ -84,6 +84,19 @@ namespace AssemblingManager.Revit
                 placeViewsButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.PlaceSheets32.png");
                 placeViewsButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.PlaceSheets16.png");
 
+#if REVIT2023_OR_GREATER
+                PushButtonData splitScheduleButtonData = new PushButtonData(
+                    "SplitSchedule",
+                    "Разбить\nспецификацию",
+                    assemblyPath,
+                    "AssemblingManager.Revit.Commands.SplitScheduleCommand");
+
+                PushButton splitScheduleButton = sheetsPanel.AddItem(splitScheduleButtonData) as PushButton;
+                splitScheduleButton.ToolTip = "Разбить длинную спецификацию на сегменты и разместить их на отдельных листах.";
+                splitScheduleButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SplitSchedule32.png");
+                splitScheduleButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SplitSchedule16.png");
+#endif
+
                 PushButtonData sortSheetsButtonData = new PushButtonData(
                     "SortSheets",
                     "Сортировка листов",
