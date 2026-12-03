@@ -108,6 +108,17 @@ namespace AssemblingManager.Revit
                 sortSheetsButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SortSheets32.png");
                 sortSheetsButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SortSheets16.png");
 
+                PushButtonData exportDwgButtonData = new PushButtonData(
+                    "ExportSheetsDwg",
+                    "Экспорт\nв DWG",
+                    assemblyPath,
+                    "AssemblingManager.Revit.Commands.ExportSheetsCommand");
+
+                PushButton exportDwgButton = sheetsPanel.AddItem(exportDwgButtonData) as PushButton;
+                exportDwgButton.ToolTip = "Пакетно выгрузить выбранные листы в отдельные DWG без внешних ссылок. Подходит для сборки в один файл через ModPlus.";
+                exportDwgButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.ExportDwg32.png");
+                exportDwgButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.ExportDwg16.png");
+
                 PushButtonData positionsButtonData = new PushButtonData(
                     "AssignAssemblyPositions",
                     "Проставить\nпозиции",
