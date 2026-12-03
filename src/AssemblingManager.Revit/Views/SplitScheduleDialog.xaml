@@ -58,29 +58,37 @@
             </GroupBox>
 
             <StackPanel Grid.Column="2">
-                <GroupBox Header="Лист-образец">
-                    <ComboBox x:Name="SheetsComboBox"
+                <GroupBox Header="Размещение спецификации">
+                    <ComboBox x:Name="PlacementsComboBox"
                               Height="28"
                               DisplayMemberPath="DisplayName"
-                              SelectionChanged="SheetsComboBox_SelectionChanged" />
+                              SelectionChanged="PlacementsComboBox_SelectionChanged" />
                 </GroupBox>
 
                 <GroupBox Header="Параметры"
                           Margin="0,12,0,0">
                     <StackPanel>
-                        <TextBlock Text="Отступ от рамки штампа, мм:" />
-                        <TextBox x:Name="MarginTextBox"
+                        <CheckBox x:Name="RespectGroupsCheckBox"
+                                  Margin="0,0,0,12"
+                                  Content="Не разрывать группы между листами"
+                                  IsChecked="True"
+                                  Checked="RespectGroupsCheckBox_Changed"
+                                  Unchecked="RespectGroupsCheckBox_Changed"
+                                  ToolTip="Группа переносится на следующий лист целиком. Если группа длиннее листа, она делится на несколько листов. Если заголовки групп не найдены, разбиение будет построчным." />
+
+                        <TextBlock Text="Отступ от низа рамки, мм:" />
+                        <TextBox x:Name="BottomOffsetTextBox"
                                  Height="28"
                                  Margin="0,6,0,0"
                                  Padding="4,2"
                                  VerticalContentAlignment="Center"
-                                 Text="20"
-                                 TextChanged="MarginTextBox_TextChanged" />
+                                 Text="10"
+                                 TextChanged="BottomOffsetTextBox_TextChanged" />
 
                         <TextBlock Margin="0,12,0,0"
                                    Foreground="Gray"
                                    TextWrapping="Wrap"
-                                   Text="Спецификация будет разрезана на сегменты по свободной высоте листа. Каждый сегмент повторяет заголовок и шапку столбцов." />
+                                   Text="Спецификация режется по высоте от точки вставки до линии «низ рамки титульного блока + отступ». Первый лист остаётся, спецификация на нём подрезается; остальные сегменты размещаются на новых листах." />
                     </StackPanel>
                 </GroupBox>
             </StackPanel>

@@ -7,6 +7,8 @@ namespace AssemblingManager.Core.Models
     {
         public int CreatedSheetsCount { get; set; }
         public int SegmentCount { get; set; }
+        public int GroupCount { get; set; }
+        public int SplitGroupCount { get; set; }
         public bool WasMerged { get; set; }
         public List<ScheduleSplitSheet> Sheets { get; }
         public List<string> Warnings { get; }

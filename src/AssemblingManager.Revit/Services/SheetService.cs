@@ -455,6 +455,82 @@ namespace AssemblingManager.Revit.Services
             return sheet;
         }
 
+#if REVIT2023_OR_GREATER
+        /// <summary>
+        /// Дублирует лист без содержимого (только титульный блок), затем копирует
+        /// все writable-параметры листа и титульного блока. Имя и номер листа
+        /// остаются новыми: они задаются после копирования.
+        /// </summary>
+        public ViewSheet CreateSheetCopyWithAllParameters(
+            Document doc,
+            ViewSheet master,
+            string objectName,
+            string newNumber,
+            ElementId sheetCollectionId)
+        {
+            ViewSheet sheet = null;
+
+            try
+            {
+                if (master.CanBeDuplicated(SheetDuplicateOption.DuplicateEmptySheet))
+                {
+                    ElementId duplicatedId =
+                        master.Duplicate(SheetDuplicateOption.DuplicateEmptySheet);
+                    sheet = doc.GetElement(duplicatedId) as ViewSheet;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(
+                    $"Could not duplicate sheet '{master.SheetNumber}': {ex.Message}");
+            }
+
+            if (sheet == null)
+            {
+                Logger.Warn(
+                    $"Sheet '{master.SheetNumber}' cannot be duplicated; " +
+                    "creating a new sheet and copying parameters instead.");
+
+                ElementId titleBlockTypeId = GetTitleBlockTypeId(doc, master);
+                sheet = ViewSheet.Create(doc, titleBlockTypeId);
+            }
+
+            int sheetParameters = CopyAllWritableParameters(master, sheet);
+            int titleBlockParameters =
+                CopyTitleBlockParameters(doc, master, sheet);
+
+#if REVIT2025_OR_GREATER
+            if (sheetCollectionId != null
+                && sheetCollectionId != ElementId.InvalidElementId)
+            {
+                try
+                {
+                    if (sheet.SheetCollectionId != sheetCollectionId)
+                    {
+                        sheet.SheetCollectionId = sheetCollectionId;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn(
+                        $"Could not move new sheet to sheet collection " +
+                        $"'{sheetCollectionId}': {ex.Message}");
+                }
+            }
+#endif
+
+            TrySetName(sheet, objectName);
+            SetSheetNumber(sheet, newNumber);
+
+            Logger.Info(
+                $"Created sheet '{newNumber}' from '{master.SheetNumber}': " +
+                $"sheet parameters copied={sheetParameters}, " +
+                $"titleblock parameters copied={titleBlockParameters}.");
+
+            return sheet;
+        }
+#endif
+
         public List<ElementId> GetSheetGroupParameterIds(Document doc, ViewSheet masterSheet)
         {
             List<ElementId> parameterIds = new List<ElementId>();
@@ -532,6 +608,161 @@ namespace AssemblingManager.Revit.Services
                 {
                     Logger.Warn($"Could not copy parameter {parameterId} to sheet: {ex.Message}");
                 }
+            }
+        }
+
+        private static int CopyAllWritableParameters(Element source, Element target)
+        {
+            if (source == null || target == null)
+            {
+                return 0;
+            }
+
+            int copied = 0;
+
+            foreach (Parameter sourceParameter in source.Parameters)
+            {
+                if (sourceParameter == null || sourceParameter.Definition == null)
+                {
+                    continue;
+                }
+
+                if (IsSheetIdentityParameter(sourceParameter)
+                    || sourceParameter.Id == null
+                    || sourceParameter.Id == ElementId.InvalidElementId)
+                {
+                    continue;
+                }
+
+                Parameter targetParameter =
+                    FindParameterById(target, sourceParameter.Id);
+
+                if (targetParameter == null
+                    || targetParameter.IsReadOnly
+                    || !sourceParameter.HasValue)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (CopyParameterValue(sourceParameter, targetParameter))
+                    {
+                        copied++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug(
+                        $"Could not copy parameter '{sourceParameter.Definition.Name}': " +
+                        ex.Message);
+                }
+            }
+
+            return copied;
+        }
+
+        private static bool CopyParameterValue(Parameter source, Parameter target)
+        {
+            switch (source.StorageType)
+            {
+                case StorageType.String:
+                    target.Set(source.AsString() ?? string.Empty);
+                    return true;
+
+                case StorageType.Integer:
+                    target.Set(source.AsInteger());
+                    return true;
+
+                case StorageType.Double:
+                    target.Set(source.AsDouble());
+                    return true;
+
+                case StorageType.ElementId:
+                    ElementId value = source.AsElementId();
+                    if (value == null || value == ElementId.InvalidElementId)
+                    {
+                        return false;
+                    }
+
+                    target.Set(value);
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsSheetIdentityParameter(Parameter parameter)
+        {
+            InternalDefinition definition =
+                parameter?.Definition as InternalDefinition;
+
+            if (definition == null)
+            {
+                return false;
+            }
+
+            return definition.BuiltInParameter == BuiltInParameter.SHEET_NAME
+                || definition.BuiltInParameter == BuiltInParameter.SHEET_NUMBER;
+        }
+
+        private static int CopyTitleBlockParameters(
+            Document doc,
+            ViewSheet sourceSheet,
+            ViewSheet targetSheet)
+        {
+            FamilyInstance sourceTitleBlock = FindTitleBlock(doc, sourceSheet);
+            if (sourceTitleBlock == null)
+            {
+                return 0;
+            }
+
+            FamilyInstance targetTitleBlock = FindTitleBlock(doc, targetSheet);
+            if (targetTitleBlock == null)
+            {
+                Logger.Warn(
+                    $"Could not find titleblock on new sheet '{targetSheet.SheetNumber}' " +
+                    "to copy titleblock parameters.");
+                return 0;
+            }
+
+            return CopyAllWritableParameters(sourceTitleBlock, targetTitleBlock);
+        }
+
+        private static FamilyInstance FindTitleBlock(Document doc, ViewSheet sheet)
+        {
+            if (doc == null || sheet == null)
+            {
+                return null;
+            }
+
+            return new FilteredElementCollector(doc, sheet.Id)
+                .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .OfClass(typeof(FamilyInstance))
+                .Cast<FamilyInstance>()
+                .FirstOrDefault();
+        }
+
+        private static void SetSheetNumber(ViewSheet sheet, string newNumber)
+        {
+            Parameter numberParameter =
+                sheet.get_Parameter(BuiltInParameter.SHEET_NUMBER);
+
+            if (numberParameter == null || numberParameter.IsReadOnly)
+            {
+                return;
+            }
+
+            try
+            {
+                numberParameter.Set(newNumber);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(
+                    $"Could not set sheet number '{newNumber}' on sheet " +
+                    $"'{sheet.SheetNumber}': {ex.Message}");
             }
         }
 

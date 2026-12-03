@@ -55,18 +55,19 @@ namespace AssemblingManager.Revit.Commands
                 return Result.Cancelled;
             }
 
-            SheetService sheetService = new SheetService();
-            List<ViewSheet> sheets = sheetService.GetSheets(document);
-
-            if (sheets.Count == 0)
+            Dictionary<int, List<ScheduleSplitPlacement>> placements;
+            try
             {
-                TaskDialog.Show(
-                    Constants.PluginName,
-                    "В модели нет листов — нужен лист-образец. Создайте лист и повторите.");
-                return Result.Cancelled;
+                placements = service.GetPlacementsBySchedule(document);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to collect schedule placements: {ex}");
+                TaskDialog.Show(Constants.PluginName, $"Не удалось прочитать размещения спецификаций: {ex.Message}");
+                return Result.Failed;
             }
 
-            SplitScheduleDialog dialog = new SplitScheduleDialog(schedules, sheets);
+            SplitScheduleDialog dialog = new SplitScheduleDialog(schedules, placements);
             if (dialog.ShowDialog() != true)
             {
                 Logger.Info("User cancelled the split-schedule dialog.");
@@ -74,13 +75,19 @@ namespace AssemblingManager.Revit.Commands
             }
 
 #pragma warning disable CS0618
-            ViewSchedule schedule = document.GetElement(new ElementId(dialog.SelectedScheduleId)) as ViewSchedule;
+            ElementId scheduleElementId = new ElementId(dialog.SelectedScheduleId);
+            ElementId anchorElementId = new ElementId(dialog.SelectedInstanceId);
 #pragma warning restore CS0618
-            ViewSheet masterSheet = document.GetElement(dialog.SelectedSheetId) as ViewSheet;
 
-            if (schedule == null || masterSheet == null)
+            ViewSchedule schedule = document.GetElement(scheduleElementId) as ViewSchedule;
+            ScheduleSheetInstance anchor = document.GetElement(anchorElementId) as ScheduleSheetInstance;
+
+            if (schedule == null || anchor == null || anchor.ScheduleId != schedule.Id)
             {
-                TaskDialog.Show(Constants.PluginName, "Не удалось найти выбранную спецификацию или лист.");
+                TaskDialog.Show(
+                    Constants.PluginName,
+                    "Не удалось найти выбранную спецификацию или её размещение. " +
+                    "Разместите спецификацию на листе и повторите.");
                 return Result.Failed;
             }
 
@@ -89,7 +96,17 @@ namespace AssemblingManager.Revit.Commands
                 TaskDialog.Show(
                     Constants.PluginName,
                     "Выбранная спецификация не подходит для разбиения. " +
-                    "Проверьте, что она не является шаблоном, спецификацией ревизий или спецификацией с фильтром «по листу».");
+                    "Проверьте, что она не является шаблоном, спецификацией ревизий " +
+                    "или спецификацией с фильтром «по листу».");
+                return Result.Cancelled;
+            }
+
+            if (anchor.Rotation != ViewportRotation.None)
+            {
+                TaskDialog.Show(
+                    Constants.PluginName,
+                    "Спецификация размещена с поворотом. Поворот пока не поддерживается: " +
+                    "разместите её без поворота и повторите.");
                 return Result.Cancelled;
             }
 
@@ -98,10 +115,11 @@ namespace AssemblingManager.Revit.Commands
             {
                 TaskDialog confirmation = new TaskDialog(Constants.PluginName)
                 {
-                    MainInstruction = "Спецификация уже размещена на листах",
+                    MainInstruction = "Спецификация будет разбита заново",
                     MainContent =
-                        $"Найдено размещений: {existingInstances}. Они будут удалены, " +
-                        "а спецификация — разбита заново.",
+                        $"Найдено размещений: {existingInstances}. Прежние размещения будут удалены. " +
+                        "Первый лист останется, спецификация на нём будет подрезана. " +
+                        "Остальные сегменты будут размещены на новых листах.",
                     CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
                     DefaultButton = TaskDialogResult.No
                 };
@@ -134,8 +152,9 @@ namespace AssemblingManager.Revit.Commands
                         service.SplitAndPlace(
                             document,
                             schedule,
-                            masterSheet,
-                            dialog.MarginMm,
+                            anchor.Id,
+                            dialog.BottomOffsetMm,
+                            dialog.RespectGroups,
                             result);
 
                         transaction.Commit();
@@ -160,7 +179,7 @@ namespace AssemblingManager.Revit.Commands
 
             Logger.Info(
                 $"=== SplitScheduleCommand finished: segments={result.SegmentCount}, " +
-                $"sheets={result.CreatedSheetsCount}, warnings={result.Warnings.Count}, " +
+                $"newSheets={result.CreatedSheetsCount}, warnings={result.Warnings.Count}, " +
                 $"time={result.Elapsed.TotalSeconds:F2} s ===");
 
             ShowSummary(result);
@@ -184,13 +203,31 @@ namespace AssemblingManager.Revit.Commands
                 MainInstruction =
                     $"Спецификация разбита на {result.SegmentCount} сегмент(ов).",
                 MainContent =
-                    $"Создано листов: {result.CreatedSheetsCount}. " +
+                    $"Новых листов: {result.CreatedSheetsCount}. " +
                     $"Время: {result.Elapsed.TotalSeconds:F1} с."
             };
 
             if (result.WasMerged)
             {
                 dialog.MainContent += "\nПрежнее разбиение слито и построено заново.";
+            }
+
+            ScheduleSplitSheet firstSheet =
+                result.Sheets.FirstOrDefault(sheet => sheet.SegmentIndex == 0);
+            if (firstSheet != null)
+            {
+                dialog.MainContent +=
+                    $"\nПервый лист: {firstSheet.SheetNumber} — {firstSheet.SheetName} " +
+                    "(спецификация подрезана).";
+            }
+
+            if (result.GroupCount > 0)
+            {
+                dialog.MainContent +=
+                    $"\nГрупп: {result.GroupCount}" +
+                    (result.SplitGroupCount > 0
+                        ? $", из них длинных (разбито между листами): {result.SplitGroupCount}."
+                        : ".");
             }
 
             List<string> details = new List<string>();

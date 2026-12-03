@@ -92,7 +92,7 @@ namespace AssemblingManager.Revit
                     "AssemblingManager.Revit.Commands.SplitScheduleCommand");
 
                 PushButton splitScheduleButton = sheetsPanel.AddItem(splitScheduleButtonData) as PushButton;
-                splitScheduleButton.ToolTip = "Разбить длинную спецификацию на сегменты и разместить их на отдельных листах.";
+                splitScheduleButton.ToolTip = "Разбить длинную спецификацию на сегменты по высоте листа. Сначала разместите спецификацию на первом листе.";
                 splitScheduleButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SplitSchedule32.png");
                 splitScheduleButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.SplitSchedule16.png");
 #endif
