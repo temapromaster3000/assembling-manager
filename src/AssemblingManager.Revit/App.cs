@@ -130,6 +130,17 @@ namespace AssemblingManager.Revit
                 positionsButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.Positions32.png");
                 positionsButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.Positions16.png");
 
+                PushButtonData parameterTransferButtonData = new PushButtonData(
+                    "ParameterTransfer",
+                    "Перенести\nпараметры",
+                    assemblyPath,
+                    "AssemblingManager.Revit.Commands.ParameterTransferCommand");
+
+                PushButton parameterTransferButton = draftingPanel.AddItem(parameterTransferButtonData) as PushButton;
+                parameterTransferButton.ToolTip = "Перенести значение параметра модели в параметр проекта или записать значение параметра выбранных семейств в их вложенные общие семейства.";
+                parameterTransferButton.LargeImage = LoadEmbeddedImage("AssemblingManager.Revit.Resources.ParameterTransfer32.png");
+                parameterTransferButton.Image = LoadEmbeddedImage("AssemblingManager.Revit.Resources.ParameterTransfer16.png");
+
                 PushButtonData neighborAxesButtonData = new PushButtonData(
                     "PlaceNeighborAxes",
                     "Ближайшие\nоси",

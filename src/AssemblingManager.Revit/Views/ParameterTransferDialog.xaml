@@ -1,0 +1,450 @@
+<Window x:Class="AssemblingManager.Revit.Views.ParameterTransferDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Перенос параметров"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Height="690"
+        Width="940"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/AssemblingManager;component/Styles/Common.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="SecondaryButton"
+                   TargetType="Button"
+                   BasedOn="{StaticResource PrimaryButton}">
+                <Setter Property="Background" Value="#FFF0F0F0" />
+                <Setter Property="Foreground" Value="#FF202020" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#FFE0E0E0" />
+                    </Trigger>
+                    <Trigger Property="IsPressed" Value="True">
+                        <Setter Property="Background" Value="#FFC8C8C8" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="AlternatingListViewItemStyle"
+                   TargetType="ListViewItem">
+                <Style.Triggers>
+                    <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                        <Setter Property="Background" Value="#F5F7F8" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="ListSectionHeaderStyle"
+                   TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TabControl Grid.Row="0"
+                    x:Name="MainTabControl"
+                    SelectionChanged="MainTabControl_SelectionChanged">
+
+            <!-- Вкладка 1: по параметру модели -->
+            <TabItem Header="По параметру модели">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="Выберите параметр, значение которого заполнено у элементов модели, затем параметр проекта совместимого типа — куда записать значение (для параметров-ссылок вроде «Тип системы» подойдёт текстовый параметр). Вложенные общие семейства получат значение родителя."
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10" />
+
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Источник -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0"
+                                       Text="Откуда взять значение"
+                                       Style="{StaticResource ListSectionHeaderStyle}" />
+
+                            <Grid Grid.Row="1"
+                                  Margin="0,0,0,6">
+                                <TextBox x:Name="SourceSearchTextBox"
+                                         Height="26"
+                                         Padding="4,3,24,3"
+                                         VerticalContentAlignment="Center"
+                                         TextChanged="SourceSearchTextBox_TextChanged"
+                                         KeyDown="SearchTextBox_KeyDown" />
+                                <TextBlock Text="Поиск по параметру…"
+                                           Margin="7,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="Gray"
+                                           IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SourceSearchTextBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Content="✕"
+                                        Width="18"
+                                        Height="18"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,4,0"
+                                        BorderThickness="0"
+                                        Background="Transparent"
+                                        Foreground="Gray"
+                                        Cursor="Hand"
+                                        Click="ButtonClearSourceSearch_Click">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SourceSearchTextBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+
+                            <ListView Grid.Row="2"
+                                      x:Name="SourceListView"
+                                      AlternationCount="2"
+                                      SelectionMode="Single"
+                                      SelectionChanged="SourceListView_SelectionChanged"
+                                      ItemContainerStyle="{StaticResource AlternatingListViewItemStyle}"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListView.View>
+                                    <GridView AllowsColumnReorder="False">
+                                        <GridViewColumn Header="Параметр"
+                                                        Width="164">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Name}" />
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="Тип"
+                                                        Width="74"
+                                                        DisplayMemberBinding="{Binding TypeDisplay}" />
+                                        <GridViewColumn Header="Вид"
+                                                        Width="82"
+                                                        DisplayMemberBinding="{Binding KindDisplay}" />
+                                        <GridViewColumn Header="Заполнено"
+                                                        Width="72"
+                                                        DisplayMemberBinding="{Binding FilledCount}" />
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </Grid>
+
+                        <!-- Приёмник -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0"
+                                       Text="Куда записать (параметр проекта совместимого типа)"
+                                       Style="{StaticResource ListSectionHeaderStyle}" />
+
+                            <Grid Grid.Row="1"
+                                  Margin="0,0,0,6">
+                                <TextBox x:Name="DestinationSearchTextBox"
+                                         Height="26"
+                                         Padding="4,3,24,3"
+                                         VerticalContentAlignment="Center"
+                                         TextChanged="DestinationSearchTextBox_TextChanged"
+                                         KeyDown="SearchTextBox_KeyDown" />
+                                <TextBlock Text="Поиск по параметру…"
+                                           Margin="7,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="Gray"
+                                           IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=DestinationSearchTextBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Content="✕"
+                                        Width="18"
+                                        Height="18"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,4,0"
+                                        BorderThickness="0"
+                                        Background="Transparent"
+                                        Foreground="Gray"
+                                        Cursor="Hand"
+                                        Click="ButtonClearDestinationSearch_Click">
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=DestinationSearchTextBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </Grid>
+
+                            <ListView Grid.Row="2"
+                                      x:Name="DestinationListView"
+                                      AlternationCount="2"
+                                      SelectionMode="Single"
+                                      SelectionChanged="DestinationListView_SelectionChanged"
+                                      ItemContainerStyle="{StaticResource AlternatingListViewItemStyle}"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListView.View>
+                                    <GridView AllowsColumnReorder="False">
+                                        <GridViewColumn Header="Параметр"
+                                                        Width="196">
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Name}" />
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="Тип"
+                                                        Width="86"
+                                                        DisplayMemberBinding="{Binding TypeDisplay}" />
+                                        <GridViewColumn Header="Вид"
+                                                        Width="74"
+                                                        DisplayMemberBinding="{Binding KindDisplay}" />
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </Grid>
+                    </Grid>
+
+                    <Grid Grid.Row="2"
+                          Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   x:Name="SourceStatusTextBlock"
+                                   MinHeight="40"
+                                   TextWrapping="Wrap"
+                                   Foreground="#FF0078D4" />
+                        <TextBlock Grid.Column="2"
+                                   x:Name="DestinationStatusTextBlock"
+                                   MinHeight="40"
+                                   TextWrapping="Wrap"
+                                   Foreground="#FF0078D4" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Вкладка 2: по выбранным семействам -->
+            <TabItem Header="По выбранным семействам">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="Выберите одно или несколько семейств в модели, затем параметр, значение которого нужно записать во вложенные общие семейства (в одноимённый параметр вложенного)."
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,10" />
+
+                    <Grid Grid.Row="1"
+                          Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   x:Name="SelectedFamiliesTextBlock"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,12,0" />
+
+                        <Button Grid.Column="1"
+                                x:Name="ButtonPickFamilies"
+                                Content="Выбрать семейства в модели…"
+                                Width="210"
+                                Height="30"
+                                Style="{StaticResource SecondaryButton}"
+                                Click="ButtonPickFamilies_Click" />
+                    </Grid>
+
+                    <Grid Grid.Row="2"
+                          Margin="0,0,0,6">
+                        <TextBox x:Name="SelectedParameterSearchTextBox"
+                                 Height="26"
+                                 Padding="4,3,24,3"
+                                 VerticalContentAlignment="Center"
+                                 TextChanged="SelectedParameterSearchTextBox_TextChanged"
+                                 KeyDown="SearchTextBox_KeyDown" />
+                        <TextBlock Text="Поиск по параметру…"
+                                   Margin="7,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="Gray"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=SelectedParameterSearchTextBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button Content="✕"
+                                Width="18"
+                                Height="18"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Margin="0,0,4,0"
+                                BorderThickness="0"
+                                Background="Transparent"
+                                Foreground="Gray"
+                                Cursor="Hand"
+                                Click="ButtonClearSelectedParameterSearch_Click">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=SelectedParameterSearchTextBox}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+
+                    <ListView Grid.Row="3"
+                              x:Name="SelectedParameterListView"
+                              AlternationCount="2"
+                              SelectionMode="Single"
+                              SelectionChanged="SelectedParameterListView_SelectionChanged"
+                              ItemContainerStyle="{StaticResource AlternatingListViewItemStyle}"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListView.View>
+                            <GridView AllowsColumnReorder="False">
+                                <GridViewColumn Header="Параметр"
+                                                Width="300">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Name}" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="Тип"
+                                                Width="120"
+                                                DisplayMemberBinding="{Binding TypeDisplay}" />
+                                <GridViewColumn Header="Вид"
+                                                Width="130"
+                                                DisplayMemberBinding="{Binding KindDisplay}" />
+                                <GridViewColumn Header="Есть у"
+                                                Width="80"
+                                                DisplayMemberBinding="{Binding ElementsWithParameter}" />
+                                <GridViewColumn Header="Заполнено"
+                                                Width="90"
+                                                DisplayMemberBinding="{Binding FilledCount}" />
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+
+                    <TextBlock Grid.Row="4"
+                               x:Name="SelectedParameterStatusTextBlock"
+                               Margin="0,10,0,0"
+                               MinHeight="40"
+                               TextWrapping="Wrap"
+                               Foreground="#FF0078D4" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="1"
+              Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="0"
+                       x:Name="BottomHintTextBlock"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap"
+                       Foreground="Gray"
+                       Margin="0,0,12,0" />
+
+            <Button Grid.Column="1"
+                    x:Name="ButtonCancel"
+                    Content="Отмена"
+                    Width="90"
+                    Height="32"
+                    Margin="0,0,10,0"
+                    IsCancel="True"
+                    Style="{StaticResource SecondaryButton}"
+                    Click="ButtonCancel_Click" />
+
+            <Button Grid.Column="2"
+                    x:Name="PrimaryButton"
+                    Content="Перенести значения"
+                    Width="190"
+                    Height="32"
+                    IsDefault="True"
+                    Style="{StaticResource PrimaryButton}"
+                    Click="PrimaryButton_Click" />
+        </Grid>
+    </Grid>
+</Window>
