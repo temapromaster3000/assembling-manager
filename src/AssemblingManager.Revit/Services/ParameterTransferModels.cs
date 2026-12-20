@@ -231,7 +231,17 @@ namespace AssemblingManager.Revit.Services
     {
         public List<ParameterOption> Parameters { get; set; } = new List<ParameterOption>();
 
-        public List<ElementId> ElementIds { get; set; } = new List<ElementId>();
+        public List<ElementId> ElementIds { get; set; }
+    }
+
+    public sealed class ParameterScanResult
+    {
+        public int ElementsWithParameter { get; set; }
+
+        public int FilledCount { get; set; }
+
+        public Dictionary<ElementId, ParameterValue> FilledValues { get; set; } =
+            new Dictionary<ElementId, ParameterValue>();
     }
 
     public sealed class SelectedFamilyCatalog

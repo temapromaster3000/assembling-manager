@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Autodesk.Revit.DB;
 using AssemblingManager.Revit.Services;
 
@@ -113,15 +114,47 @@ namespace AssemblingManager.Revit.Views
                 return;
             }
 
-            SourceStatusTextBlock.Text =
-                $"«{source.Name}» ({source.KindDisplay}, {source.TypeDisplay}): есть у {source.ElementsWithParameter} эл. модели, заполнен у {source.FilledCount}.";
+            bool sourceChanged = !string.Equals(_lastSourceKey, source.Key, StringComparison.Ordinal);
 
-            if (!string.Equals(_lastSourceKey, source.Key, StringComparison.Ordinal))
+            if (sourceChanged)
             {
                 _lastSourceKey = source.Key;
                 _selectedDestination = null;
-                DestinationListView.SelectedItem = null;
+                _destinationView = null;
+                DestinationListView.ItemsSource = null;
+                DestinationStatusTextBlock.Text = "Идёт подсчёт параметра по модели…";
+                UpdateUiState();
+            }
 
+            ParameterScanResult scan;
+            SourceStatusTextBlock.Text = $"Подсчёт параметра «{source.Name}» по элементам модели…";
+            SourceStatusTextBlock.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Render);
+
+            Mouse.OverrideCursor = Cursors.Wait;
+            try
+            {
+                scan = Logger.Time(
+                    "ParameterTransfer.ScanModelParameter",
+                    () => _service.GetOrScanModelParameter(_document, _modelCatalog, source));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to scan model parameter '{source.Name}': {ex}");
+                SourceStatusTextBlock.Text = $"Не удалось подсчитать параметр «{source.Name}»: {ex.Message}";
+                DestinationStatusTextBlock.Text = string.Empty;
+                UpdateUiState();
+                return;
+            }
+            finally
+            {
+                Mouse.OverrideCursor = null;
+            }
+
+            SourceStatusTextBlock.Text =
+                $"«{source.Name}» ({source.KindDisplay}, {source.TypeDisplay}): есть у {scan.ElementsWithParameter} эл. модели, заполнен у {scan.FilledCount}.";
+
+            if (sourceChanged)
+            {
                 List<ParameterOption> destinations = _service.GetCompatibleDestinationParameters(_document, source);
                 DestinationListView.ItemsSource = destinations;
                 _destinationView = CollectionViewSource.GetDefaultView(destinations);

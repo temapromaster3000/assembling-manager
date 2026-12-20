@@ -146,7 +146,7 @@
                                 <ListView.View>
                                     <GridView AllowsColumnReorder="False">
                                         <GridViewColumn Header="Параметр"
-                                                        Width="164">
+                                                        Width="236">
                                             <GridViewColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding Name}"
@@ -161,9 +161,6 @@
                                         <GridViewColumn Header="Вид"
                                                         Width="82"
                                                         DisplayMemberBinding="{Binding KindDisplay}" />
-                                        <GridViewColumn Header="Заполнено"
-                                                        Width="72"
-                                                        DisplayMemberBinding="{Binding FilledCount}" />
                                     </GridView>
                                 </ListView.View>
                             </ListView>

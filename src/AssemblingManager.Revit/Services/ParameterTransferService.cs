@@ -14,6 +14,9 @@ namespace AssemblingManager.Revit.Services
         private const string SharedKindDisplay = "Общий";
         private const string FamilyKindDisplay = "Семейства";
 
+        private readonly Dictionary<string, ParameterScanResult> _modelScanCache =
+            new Dictionary<string, ParameterScanResult>(StringComparer.Ordinal);
+
         public ModelParameterCatalog BuildModelParameterCatalog(Document doc)
         {
             if (doc == null)
@@ -22,25 +25,72 @@ namespace AssemblingManager.Revit.Services
             }
 
             HashSet<ElementId> boundDefinitionIds = GetBoundDefinitionIds(doc);
-            List<ElementId> elementIds = CollectModelElementIds(doc);
-            List<Element> elements = new List<Element>();
-
-            foreach (ElementId elementId in elementIds)
-            {
-                Element element = doc.GetElement(elementId);
-                if (element != null)
-                {
-                    elements.Add(element);
-                }
-            }
-
-            List<ParameterOption> sorted = CollectParameterOptions(elements, boundDefinitionIds, false);
+            List<Element> sampleElements = CollectCategorySampleElements(doc);
+            List<ParameterOption> sorted = CollectParameterOptions(sampleElements, boundDefinitionIds, false, false);
 
             return new ModelParameterCatalog
             {
-                Parameters = sorted,
-                ElementIds = elementIds
+                Parameters = sorted
             };
+        }
+
+        public ParameterScanResult GetOrScanModelParameter(
+            Document doc,
+            ModelParameterCatalog catalog,
+            ParameterOption source)
+        {
+            if (doc == null)
+            {
+                throw new ArgumentNullException(nameof(doc));
+            }
+
+            if (catalog == null)
+            {
+                throw new ArgumentNullException(nameof(catalog));
+            }
+
+            if (source == null)
+            {
+                throw new ArgumentNullException(nameof(source));
+            }
+
+            string cacheKey = source.Key ?? string.Empty;
+            ParameterScanResult cached;
+            if (_modelScanCache.TryGetValue(cacheKey, out cached))
+            {
+                return cached;
+            }
+
+            EnsureModelElementIds(doc, catalog);
+
+            ParameterScanResult result = new ParameterScanResult();
+
+            foreach (ElementId elementId in catalog.ElementIds)
+            {
+                Element element = doc.GetElement(elementId);
+                if (element == null)
+                {
+                    continue;
+                }
+
+                Parameter parameter = FindParameterFast(element, source);
+                if (parameter == null)
+                {
+                    continue;
+                }
+
+                result.ElementsWithParameter++;
+
+                ParameterValue value;
+                if (TryReadParameterValue(parameter, doc, out value))
+                {
+                    result.FilledCount++;
+                    result.FilledValues[elementId] = value;
+                }
+            }
+
+            _modelScanCache[cacheKey] = result;
+            return result;
         }
 
         public List<ParameterOption> GetCompatibleDestinationParameters(Document doc, ParameterOption source)
@@ -186,7 +236,7 @@ namespace AssemblingManager.Revit.Services
                 }
             }
 
-            catalog.Parameters = CollectParameterOptions(elements, boundDefinitionIds, true);
+            catalog.Parameters = CollectParameterOptions(elements, boundDefinitionIds, true, true);
 
             return catalog;
         }
@@ -224,25 +274,11 @@ namespace AssemblingManager.Revit.Services
                 DestinationParameterName = destination.Name
             };
 
-            Dictionary<ElementId, ParameterValue> sourceValues = new Dictionary<ElementId, ParameterValue>();
+            ParameterScanResult scan = GetOrScanModelParameter(doc, catalog, source);
+            Dictionary<ElementId, ParameterValue> sourceValues = scan.FilledValues;
+            preview.SourceFilledCount = scan.FilledCount;
 
-            foreach (ElementId elementId in catalog.ElementIds)
-            {
-                Element element = doc.GetElement(elementId);
-                if (element == null)
-                {
-                    continue;
-                }
-
-                Parameter sourceParameter = FindParameter(element, source);
-                ParameterValue value;
-                if (TryReadParameterValue(sourceParameter, doc, out value))
-                {
-                    sourceValues[elementId] = value;
-                }
-            }
-
-            preview.SourceFilledCount = sourceValues.Count;
+            EnsureModelElementIds(doc, catalog);
 
             List<ElementId> roots = new List<ElementId>();
             foreach (ElementId elementId in catalog.ElementIds)
@@ -853,6 +889,48 @@ namespace AssemblingManager.Revit.Services
             return ids;
         }
 
+        private static void EnsureModelElementIds(Document doc, ModelParameterCatalog catalog)
+        {
+            if (catalog == null)
+            {
+                return;
+            }
+
+            if (catalog.ElementIds != null)
+            {
+                return;
+            }
+
+            catalog.ElementIds = CollectModelElementIds(doc);
+        }
+
+        private static List<Element> CollectCategorySampleElements(Document doc)
+        {
+            List<Element> samples = new List<Element>();
+            HashSet<ElementId> seenCategoryIds = new HashSet<ElementId>();
+
+            foreach (Element element in new FilteredElementCollector(doc).WhereElementIsNotElementType())
+            {
+                if (element == null || element.Category == null)
+                {
+                    continue;
+                }
+
+                CategoryType categoryType = element.Category.CategoryType;
+                if (categoryType != CategoryType.Model && categoryType != CategoryType.AnalyticalModel)
+                {
+                    continue;
+                }
+
+                if (seenCategoryIds.Add(element.Category.Id))
+                {
+                    samples.Add(element);
+                }
+            }
+
+            return samples;
+        }
+
         private static List<ElementId> CollectModelElementIds(Document doc)
         {
             List<ElementId> ids = new List<ElementId>();
@@ -879,7 +957,8 @@ namespace AssemblingManager.Revit.Services
         private static List<ParameterOption> CollectParameterOptions(
             IEnumerable<Element> elements,
             HashSet<ElementId> boundDefinitionIds,
-            bool includeFamilyParameters)
+            bool includeFamilyParameters,
+            bool countValues)
         {
             Dictionary<string, ParameterOption> byLookupKey = new Dictionary<string, ParameterOption>(StringComparer.Ordinal);
 
@@ -920,10 +999,13 @@ namespace AssemblingManager.Revit.Services
                         byLookupKey.Add(identity.LookupKey, option);
                     }
 
-                    option.ElementsWithParameter++;
-                    if (HasUsableValue(parameter))
+                    if (countValues)
                     {
-                        option.FilledCount++;
+                        option.ElementsWithParameter++;
+                        if (HasUsableValue(parameter))
+                        {
+                            option.FilledCount++;
+                        }
                     }
                 }
             }
@@ -1153,6 +1235,86 @@ namespace AssemblingManager.Revit.Services
             }
 
             return FindParameterByNameAndType(element, option);
+        }
+
+        private static Parameter FindParameterFast(Element element, ParameterOption option)
+        {
+            if (element == null || option == null)
+            {
+                return null;
+            }
+
+            if (option.Kind == ParameterKind.BuiltIn)
+            {
+                return option.BuiltInParameter != BuiltInParameter.INVALID
+                    ? element.get_Parameter(option.BuiltInParameter)
+                    : null;
+            }
+
+            Parameter candidate = null;
+
+            try
+            {
+                candidate = element.LookupParameter(option.Name);
+            }
+            catch
+            {
+            }
+
+            if (candidate != null && MatchesOption(candidate, option))
+            {
+                return candidate;
+            }
+
+            try
+            {
+                IList<Parameter> matches = element.GetParameters(option.Name);
+                if (matches != null)
+                {
+                    foreach (Parameter parameter in matches)
+                    {
+                        if (MatchesOption(parameter, option))
+                        {
+                            return parameter;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return FindParameter(element, option);
+        }
+
+        private static bool MatchesOption(Parameter parameter, ParameterOption option)
+        {
+            if (parameter == null || option == null)
+            {
+                return false;
+            }
+
+            if (option.DefinitionId != null
+                && option.DefinitionId != ElementId.InvalidElementId
+                && parameter.Id != null
+                && parameter.Id == option.DefinitionId)
+            {
+                return true;
+            }
+
+            if (option.Kind == ParameterKind.Shared && option.SharedGuid != Guid.Empty)
+            {
+                try
+                {
+                    return parameter.IsShared && parameter.GUID == option.SharedGuid;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            return false;
         }
 
         private static Parameter FindNestedDestinationParameter(Element nestedElement, ParameterOption source)

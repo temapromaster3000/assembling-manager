@@ -37,7 +37,7 @@ namespace AssemblingManager.Revit.Commands
             try
             {
                 modelCatalog = Logger.Time("ParameterTransfer.BuildModelCatalog", () => service.BuildModelParameterCatalog(document));
-                Logger.Info($"Model parameter catalog built: {modelCatalog.Parameters.Count} parameters, {modelCatalog.ElementIds.Count} elements.");
+                Logger.Info($"Model parameter catalog built: {modelCatalog.Parameters.Count} parameters.");
             }
             catch (Exception ex)
             {
